@@ -58,6 +58,7 @@
   .opt:hover{background:#f6f9fc}
   .opt input{margin-top:4px;flex:none}
   .opt.sel{border-color:var(--navy);background:#eef4fb}
+  .opt span{white-space:pre-wrap}
   .diagrams{display:grid;gap:12px;margin:8px 0 14px}
   .diagrams figure{margin:0;border:1px solid var(--line);border-radius:8px;padding:8px;background:#fff}
   .diagrams img{width:100%;height:auto;display:block;cursor:zoom-in}
@@ -67,6 +68,13 @@
   .modal{position:fixed;inset:0;background:rgba(10,20,30,.55);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px}
   .modal .box{background:#fff;border-radius:12px;padding:22px;max-width:460px;width:100%}
   .footer-send{text-align:center;margin:26px 0}
+  pre.code{background:#0f1b2a;color:#e8eef5;border-radius:8px;padding:12px 14px;overflow-x:auto;font-size:.86rem;line-height:1.45;
+    font-family:"Cascadia Mono",Consolas,"DejaVu Sans Mono",Menlo,monospace;margin:8px 0 12px;white-space:pre;user-select:none}
+  .res pre.code{background:#1d2733}
+  .qbar{height:6px;background:#dfe7f0;border-radius:4px;overflow:hidden;margin:4px 0 14px}
+  .qbar > div{height:100%;background:var(--navy);transition:width .25s linear}
+  .qbar.c > div{background:var(--ko)}
+  .unparun .q{min-height:220px}
 
   /* ---- échec / résultats ---- */
   .fail{max-width:620px;margin:60px auto;background:#fff;border:2px solid var(--ko);border-radius:14px;padding:28px;text-align:center}
@@ -185,7 +193,7 @@
  * ====================================================================== */
 const CONFIG = {
   // URL de l'application Web Apps Script (Déployer > Application Web), terminée par /exec
-  API_URL: 'https://script.google.com/macros/s/AKfycbzLzTnOX-PgnUhgAq7c73Uj4u56WOjqeSpvrrIGE3qP8hXkK_MlwIbVGG-YqxTybUpVQA/exec',
+  API_URL: 'COLLER_ICI_L_URL_DE_L_APPLICATION_WEB',
   // Plein écran obligatoire. Les navigateurs qui ne le permettent pas (Safari sur iPhone) sont refusés.
   exigerPleinEcran: true,
   // Délai toléré (ms) avant de compter une perte de focus de la fenêtre. 0 = sanction immédiate.
@@ -234,15 +242,23 @@ async function chargerEpreuves() {
     $('liste-epreuves').innerHTML = '<div class="err">Impossible de charger la liste des épreuves. Vérifiez votre connexion puis rechargez la page.</div>';
     return;
   }
-  const impose = new URLSearchParams(location.search).get('epreuve');
+  const params = new URLSearchParams(location.search);
+  const impose = params.get('epreuve');
+  const sansAccent = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const matiere = sansAccent(params.get('matiere'));
   let liste = etat.epreuves;
-  if (impose) liste = liste.filter(x => x.key.toLowerCase() === impose.toLowerCase());
+  if (impose) liste = liste.filter(x => impose.toLowerCase().split(',').includes(x.key.toLowerCase()));
+  else if (matiere) liste = liste.filter(x => sansAccent(x.groupe).includes(matiere));
   if (!liste.length) liste = etat.epreuves;
   let html = '', groupe = null;
   liste.forEach(x => {
     if (x.groupe !== groupe) { groupe = x.groupe; html += '<div class="group-title">' + esc(groupe) + '</div>'; }
     html += '<label class="exam-opt"><input type="radio" name="epreuve" value="' + esc(x.key) + '"' + (liste.length === 1 ? ' checked' : '') + '>' +
-            '<span><span class="t">' + esc(x.titre) + '</span><br><span class="m">' + x.nb + ' questions · ' + x.points + ' points · ' + x.duree + ' minutes</span></span></label>';
+            '<span><span class="t">' + esc(x.titre) + '</span><br><span class="m">' +
+            (x.secondesParQuestion
+              ? x.nb + ' questions tirées au hasard parmi ' + x.banque + ' · ' + x.secondesParQuestion + ' secondes par question · sans retour en arrière'
+              : x.nb + ' questions · ' + x.points + ' points · ' + x.duree + ' minutes') +
+            '</span></span></label>';
   });
   $('liste-epreuves').innerHTML = html;
 }
@@ -315,18 +331,44 @@ async function lancerTentative() {
   etat.questions = data.questions;
   etat.reponses = new Array(data.questions.length).fill(null);
   etat.fin = Date.now() + data.secondesRestantes * 1000;
+  etat.spq = data.secondesParQuestion || 0;
   rendreExamen(data);
   afficher('examen');
   demarrerMinuteur();
+  if (etat.spq) { etat.idx = -1; questionSuivante(); }
+}
+
+/* ---- Mode « une question à la fois » (entraînement chronométré) ---- */
+function questionSuivante() {
+  clearInterval(etat.qMinuteur);
+  if (!etat.surveillance || etat.termine) return;
+  etat.idx++;
+  document.querySelectorAll('#ex-questions .q').forEach((b, i) => b.classList.toggle('hidden', i !== etat.idx));
+  if (etat.idx >= etat.questions.length) { envoyerCopie(false); return; }
+  const finQ = Date.now() + etat.spq * 1000;
+  const barre = $('qbar'), remp = barre.firstElementChild;
+  const tick = () => {
+    const reste = Math.max(0, finQ - Date.now());
+    remp.style.width = (100 * reste / (etat.spq * 1000)) + '%';
+    barre.classList.toggle('c', reste <= 3000);
+    $('ex-compteur').textContent = 'Question ' + (etat.idx + 1) + ' / ' + etat.questions.length + ' · ' + Math.ceil(reste / 1000) + ' s';
+    if (reste <= 0) { clearInterval(etat.qMinuteur); questionSuivante(); }
+  };
+  tick();
+  etat.qMinuteur = setInterval(tick, 100);
 }
 
 function rendreExamen(data) {
   $('ex-titre').textContent = data.titre + (data.numeroTentative > 1 ? ' – tentative n°' + data.numeroTentative : '');
   $('ex-enonce-bloc').classList.toggle('hidden', !data.enonce);
   $('ex-enonce').textContent = data.enonce || '';
-  let html = '';
+  const unParUn = !!data.secondesParQuestion;
+  document.body.classList.toggle('unparun', unParUn);
+  $('btn-envoyer').parentElement.classList.toggle('hidden', unParUn);
+  let html = unParUn ? '<div class="qbar" id="qbar"><div style="width:100%"></div></div>' : '';
   data.questions.forEach((q, i) => {
-    html += '<div class="q" id="q' + i + '"><div class="qh">Question ' + q.num + ' <span class="pts">(' + q.pts + ' pt' + (q.pts > 1 ? 's' : '') + ')</span><br>' + esc(q.q) + '</div>';
+    html += '<div class="q' + (unParUn ? ' hidden' : '') + '" id="q' + i + '"><div class="qh">Question ' + q.num + ' <span class="pts">(' + q.pts + ' pt' + (q.pts > 1 ? 's' : '') + ')</span><br>' + esc(q.q) + '</div>';
+    if (q.code) html += '<pre class="code">' + esc(q.code) + '</pre>';
     if (q.img) {
       html += '<div class="diagrams">' + q.img.map((src, j) =>
         '<figure><img src="' + CONFIG.dossierImages + esc(src) + '" alt="' + esc(q.o[j]) + '" draggable="false"><figcaption>' + esc(q.o[j]) + ' – toucher pour agrandir</figcaption></figure>').join('') + '</div>';
@@ -352,8 +394,8 @@ function demarrerMinuteur() {
     const s = Math.max(0, Math.round((etat.fin - Date.now()) / 1000));
     const t = $('ex-timer');
     t.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
-    t.classList.toggle('w', s <= 300 && s > 60);
-    t.classList.toggle('c', s <= 60);
+    t.classList.toggle('w', !etat.spq && s <= 300 && s > 60);
+    t.classList.toggle('c', !etat.spq && s <= 60);
     if (s <= 0) { clearInterval(etat.minuteur); envoyerCopie(true); }
   };
   tick();
@@ -370,7 +412,7 @@ function echec(motif) {
 
 function signalerEchec(motif) {
   etat.surveillance = false; etat.termine = true;
-  clearInterval(etat.minuteur);
+  clearInterval(etat.minuteur); clearInterval(etat.qMinuteur);
   const corps = JSON.stringify({ action: 'fail', jeton: etat.jeton, motif: motif });
   let parti = false;
   try { parti = navigator.sendBeacon && navigator.sendBeacon(CONFIG.API_URL, new Blob([corps], { type: 'text/plain' })); } catch (e) {}
@@ -417,10 +459,17 @@ $('ex-questions').addEventListener('change', e => {
   const m = /^r(\d+)$/.exec(e.target.name || '');
   if (!m) return;
   const i = Number(m[1]);
+  if (etat.spq && i !== etat.idx) return;            // pas de retour en arrière
   etat.reponses[i] = Number(e.target.value);
   const bloc = $('q' + i);
   bloc.classList.add('done');
   bloc.querySelectorAll('.opt').forEach(l => l.classList.toggle('sel', l.querySelector('input').checked));
+  if (etat.spq) {                                    // le clic verrouille la réponse et passe à la suivante
+    bloc.querySelectorAll('input').forEach(r => r.disabled = true);
+    clearInterval(etat.qMinuteur);
+    setTimeout(questionSuivante, 250);
+    return;
+  }
   majCompteur();
 });
 $('ex-questions').addEventListener('click', e => {
@@ -443,7 +492,7 @@ $('modal-oui').addEventListener('click', () => envoyerCopie(false));
 async function envoyerCopie(auto) {
   if (etat.envoiEnCours || etat.termine || !etat.jeton) return;
   etat.envoiEnCours = true;
-  clearInterval(etat.minuteur);
+  clearInterval(etat.minuteur); clearInterval(etat.qMinuteur);
   $('modal-texte').innerHTML = '<b>' + (auto ? 'Temps écoulé : envoi automatique de votre copie…' : 'Envoi de votre copie…') + '</b>';
   $('modal-oui').disabled = true; $('modal-non').classList.add('hidden');
   $('modal').classList.remove('hidden');
@@ -487,6 +536,7 @@ function afficherResultats(d) {
     '<br><span style="font-size:.9rem;color:var(--muted)">Corrigé par e-mail : ' + esc(d.mail) + '</span>';
   $('res-liste').innerHTML = '<h2>Corrigé détaillé</h2>' + d.correction.map(c =>
     '<div class="res ' + (c.juste ? 'ok' : 'ko') + '"><b>Question ' + c.num + ' (' + c.pts + ' pt' + (c.pts > 1 ? 's' : '') + ') – ' + esc(c.q) + '</b><br>' +
+    (c.code ? '<pre class="code">' + esc(c.code) + '</pre>' : '') +
     (c.juste ? '<span class="good">✔ ' + esc(c.bonne) + '</span>'
              : '<span class="you">✘ Votre réponse : ' + esc(c.votre || '(sans réponse)') + '</span><br><span class="good">✔ Bonne réponse : ' + esc(c.bonne) + '</span>') +
     '<div style="margin-top:6px"><b>Corrigé :</b> ' + esc(c.explication) + '</div>' +
