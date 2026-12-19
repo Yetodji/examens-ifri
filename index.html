@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Examens en ligne – IFRI</title>
+<style>
+  :root{
+    --navy:#1f4e79; --navy-d:#163a5a; --ink:#1d2733; --muted:#5d6b7a; --line:#d9e1ea; --bg:#f4f7fb;
+    --ok:#1b7f3b; --ok-bg:#e9f6ee; --ko:#b00020; --ko-bg:#fdecee; --warn:#b26a00; --warn-bg:#fff4e0;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Segoe UI",Roboto,"Noto Sans","DejaVu Sans",Arial,sans-serif;font-size:16px;line-height:1.5}
+  body.examen{user-select:none;-webkit-user-select:none}
+  .wrap{max-width:860px;margin:0 auto;padding:24px 18px 80px}
+  h1{font-size:1.5rem;margin:0 0 4px;color:var(--navy)}
+  h2{font-size:1.15rem;margin:28px 0 10px;color:var(--navy)}
+  .sub{color:var(--muted);margin:0 0 20px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:14px 0}
+  label.f{display:block;font-weight:600;margin:12px 0 4px}
+  input[type=text],input[type=email]{width:100%;padding:10px 12px;border:1px solid #b9c6d3;border-radius:8px;font-size:1rem}
+  input:focus{outline:2px solid var(--navy);outline-offset:1px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+  @media (max-width:600px){.grid2{grid-template-columns:1fr}}
+  .exam-list{display:grid;gap:8px}
+  .exam-opt{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:#fff}
+  .exam-opt:hover{border-color:var(--navy)}
+  .exam-opt input{margin-top:5px}
+  .exam-opt .t{font-weight:600}
+  .exam-opt .m{color:var(--muted);font-size:.9rem}
+  .group-title{font-weight:700;color:var(--navy-d);margin:16px 0 6px;font-size:.95rem;text-transform:uppercase;letter-spacing:.03em}
+  .rules{background:var(--warn-bg);border:1px solid #f0d2a0;border-radius:10px;padding:14px 18px}
+  .rules ul{margin:6px 0 0;padding-left:20px}
+  .rules li{margin:4px 0}
+  .btn{display:inline-block;border:0;border-radius:8px;padding:12px 20px;font-size:1rem;font-weight:600;cursor:pointer;background:var(--navy);color:#fff}
+  .btn:hover{background:var(--navy-d)}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn.light{background:#e7eef6;color:var(--navy)}
+  .btn.red{background:var(--ko)}
+  .err{color:var(--ko);font-weight:600;margin-top:10px;white-space:pre-line}
+  .hidden{display:none!important}
+
+  /* ---- examen ---- */
+  .bar{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;padding:10px 18px;display:flex;gap:16px;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+  .bar .ttl{flex:1;font-weight:600;font-size:.95rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bar .cnt{font-size:.9rem;opacity:.9;white-space:nowrap}
+  .timer{font-variant-numeric:tabular-nums;font-weight:700;font-size:1.15rem;background:rgba(255,255,255,.15);padding:4px 10px;border-radius:6px;white-space:nowrap}
+  .timer.w{background:var(--warn)} .timer.c{background:var(--ko);animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.6}}
+  .enonce{white-space:pre-line}
+  details.en summary{cursor:pointer;font-weight:700;color:var(--navy)}
+  .q{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+  .q.done{border-left:5px solid var(--navy)}
+  .qh{font-weight:600;margin-bottom:10px}
+  .qh .pts{color:var(--muted);font-weight:400;font-size:.9rem}
+  .opt{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid var(--line);border-radius:8px;margin:6px 0;cursor:pointer}
+  .opt:hover{background:#f6f9fc}
+  .opt input{margin-top:4px;flex:none}
+  .opt.sel{border-color:var(--navy);background:#eef4fb}
+  .diagrams{display:grid;gap:12px;margin:8px 0 14px}
+  .diagrams figure{margin:0;border:1px solid var(--line);border-radius:8px;padding:8px;background:#fff}
+  .diagrams img{width:100%;height:auto;display:block;cursor:zoom-in}
+  .diagrams figcaption{font-size:.85rem;color:var(--muted);text-align:center}
+  .zoom{position:fixed;inset:0;background:rgba(10,20,30,.88);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out}
+  .zoom img{max-width:100%;max-height:100%;background:#fff;border-radius:6px}
+  .modal{position:fixed;inset:0;background:rgba(10,20,30,.55);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px}
+  .modal .box{background:#fff;border-radius:12px;padding:22px;max-width:460px;width:100%}
+  .footer-send{text-align:center;margin:26px 0}
+
+  /* ---- échec / résultats ---- */
+  .fail{max-width:620px;margin:60px auto;background:#fff;border:2px solid var(--ko);border-radius:14px;padding:28px;text-align:center}
+  .fail h1{color:var(--ko)}
+  .score{background:#eef4fb;border-left:6px solid var(--navy);border-radius:8px;padding:16px 20px;font-size:1.1rem}
+  .score b{font-size:1.4rem}
+  .res{border-radius:10px;padding:14px 16px;margin:12px 0;border:1px solid}
+  .res.ok{background:var(--ok-bg);border-color:#bfe3c9}
+  .res.ko{background:var(--ko-bg);border-color:#f1c0c0}
+  .res .you{color:var(--ko)} .res .good{color:var(--ok);font-weight:600}
+  .res img{max-width:100%;border:1px solid var(--line);border-radius:6px;background:#fff;margin-top:8px}
+  .res ul{margin:6px 0 0;padding-left:20px}
+  .center{text-align:center}
+  .loading{text-align:center;padding:80px 20px;color:var(--muted);font-size:1.1rem}
+</style>
+</head>
+<body>
+
+<!-- ============================ ACCUEIL ============================ -->
+<div id="ecran-accueil" class="wrap">
+  <h1>Examens en ligne – IFRI</h1>
+  <p class="sub">Licence 2 · Épreuves surveillées : plein écran obligatoire</p>
+
+  <div id="config-manquante" class="card hidden" style="border-color:var(--ko)">
+    <b style="color:var(--ko)">Configuration incomplète.</b> L'adresse du serveur (API_URL) n'est pas renseignée dans index.html.
+  </div>
+
+  <div class="card">
+    <div class="grid2">
+      <div><label class="f" for="nom">Nom</label><input id="nom" type="text" autocomplete="family-name"></div>
+      <div><label class="f" for="prenoms">Prénoms</label><input id="prenoms" type="text" autocomplete="given-name"></div>
+    </div>
+    <label class="f" for="email">Adresse e-mail (le corrigé y sera envoyé)</label>
+    <input id="email" type="email" autocomplete="email" placeholder="exemple@gmail.com">
+  </div>
+
+  <div class="card">
+    <div class="f" style="font-weight:700">Épreuve</div>
+    <div id="liste-epreuves" class="exam-list"><div class="m">Chargement des épreuves…</div></div>
+  </div>
+
+  <div class="rules">
+    <b>Règles de l'épreuve – lisez attentivement</b>
+    <ul>
+      <li>L'épreuve s'ouvre en <b>plein écran</b> et le chronomètre démarre aussitôt.</li>
+      <li>Si vous <b>quittez le plein écran</b> (touche Échap…), <b>changez d'onglet, de fenêtre ou d'application</b>, ou fermez la page, l'épreuve est <b>immédiatement interrompue et comptée comme un échec</b>.</li>
+      <li>Après un échec, vous pouvez recommencer : une nouvelle tentative démarre, avec un nouveau chronomètre. Toutes les tentatives sont enregistrées.</li>
+      <li>À la fin du temps, votre copie est <b>envoyée automatiquement</b>.</li>
+      <li>Fermez les autres applications et désactivez les notifications avant de commencer. Préparez brouillon et stylo.</li>
+    </ul>
+    <label style="display:flex;gap:8px;margin-top:10px;cursor:pointer"><input id="accepte" type="checkbox"> J'ai lu et j'accepte ces règles.</label>
+  </div>
+
+  <div style="margin-top:20px">
+    <button id="btn-demarrer" class="btn">Démarrer l'épreuve en plein écran</button>
+    <div id="err-accueil" class="err"></div>
+  </div>
+</div>
+
+<!-- ============================ CHARGEMENT ============================ -->
+<div id="ecran-chargement" class="loading hidden">Préparation de votre épreuve…</div>
+
+<!-- ============================ EXAMEN ============================ -->
+<div id="ecran-examen" class="hidden">
+  <div class="bar">
+    <div class="ttl" id="ex-titre"></div>
+    <div class="cnt" id="ex-compteur"></div>
+    <div class="timer" id="ex-timer">--:--</div>
+  </div>
+  <div class="wrap">
+    <div id="ex-enonce-bloc" class="card hidden">
+      <details class="en" open><summary>Énoncé</summary><div class="enonce" id="ex-enonce"></div></details>
+    </div>
+    <div id="ex-questions"></div>
+    <div class="footer-send">
+      <button id="btn-envoyer" class="btn">Envoyer ma copie</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ ÉCHEC ============================ -->
+<div id="ecran-echec" class="wrap hidden">
+  <div class="fail">
+    <h1>Épreuve interrompue</h1>
+    <p id="echec-motif" style="font-weight:600"></p>
+    <p>Cette tentative est enregistrée comme un <b>échec</b>. Vous pouvez recommencer l'épreuve : une nouvelle tentative démarre en plein écran, avec un nouveau chronomètre.</p>
+    <p><button id="btn-recommencer" class="btn red">Recommencer l'épreuve</button></p>
+    <p><button id="btn-accueil1" class="btn light">Retour à l'accueil</button></p>
+  </div>
+</div>
+
+<!-- ============================ RÉSULTATS ============================ -->
+<div id="ecran-resultats" class="wrap hidden">
+  <h1 id="res-titre"></h1>
+  <p class="sub" id="res-sous"></p>
+  <div class="score" id="res-score"></div>
+  <div id="res-liste"></div>
+  <p class="center" style="margin-top:28px">
+    <button id="btn-refaire" class="btn">Refaire cette épreuve</button>
+    <button id="btn-accueil2" class="btn light">Retour à l'accueil</button>
+  </p>
+</div>
+
+<div id="modal" class="modal hidden"><div class="box">
+  <div id="modal-texte"></div>
+  <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px">
+    <button id="modal-non" class="btn light">Continuer l'épreuve</button>
+    <button id="modal-oui" class="btn">Envoyer</button>
+  </div>
+</div></div>
+<div id="zoom" class="zoom hidden"><img alt="Diagramme agrandi"></div>
+
+<script>
+/* ======================================================================
+ *  CONFIGURATION – à renseigner par l'enseignant
+ * ====================================================================== */
+const CONFIG = {
+  // URL de l'application Web Apps Script (Déployer > Application Web), terminée par /exec
+  API_URL: 'https://script.google.com/macros/s/AKfycbzLzTnOX-PgnUhgAq7c73Uj4u56WOjqeSpvrrIGE3qP8hXkK_MlwIbVGG-YqxTybUpVQA/exec',
+  // Plein écran obligatoire. Les navigateurs qui ne le permettent pas (Safari sur iPhone) sont refusés.
+  exigerPleinEcran: true,
+  // Délai toléré (ms) avant de compter une perte de focus de la fenêtre. 0 = sanction immédiate.
+  toleranceFocusMs: 0,
+  // Dossier des images de diagrammes (relatif à cette page)
+  dossierImages: 'img/'
+};
+
+/* ====================================================================== */
+const $ = id => document.getElementById(id);
+const ecrans = ['accueil', 'chargement', 'examen', 'echec', 'resultats'];
+function afficher(nom) { ecrans.forEach(e => $('ecran-' + e).classList.toggle('hidden', e !== nom)); window.scrollTo(0, 0); }
+const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const etat = {
+  epreuves: [], cle: null, jeton: null, questions: [], reponses: [], fin: 0, minuteur: null,
+  surveillance: false, envoiEnCours: false, termine: false, echecAvantJeton: null, focusTimer: null
+};
+
+function apiConfiguree() { return CONFIG.API_URL && !/COLLER_ICI/.test(CONFIG.API_URL); }
+
+async function api(corps, options) {
+  const rep = await fetch(CONFIG.API_URL, Object.assign({ method: 'POST', body: JSON.stringify(corps) }, options || {}));
+  if (!rep.ok) throw new Error('Serveur injoignable (' + rep.status + ')');
+  return rep.json();
+}
+
+/* ------------------------------ Accueil ------------------------------ */
+function lireMemoire() {
+  try {
+    const m = JSON.parse(localStorage.getItem('ifri-candidat') || '{}');
+    ['nom', 'prenoms', 'email'].forEach(k => { if (m[k]) $(k).value = m[k]; });
+  } catch (e) {}
+}
+function ecrireMemoire() {
+  try { localStorage.setItem('ifri-candidat', JSON.stringify({ nom: $('nom').value, prenoms: $('prenoms').value, email: $('email').value })); } catch (e) {}
+}
+
+async function chargerEpreuves() {
+  if (!apiConfiguree()) { $('config-manquante').classList.remove('hidden'); $('liste-epreuves').innerHTML = ''; return; }
+  try {
+    const rep = await fetch(CONFIG.API_URL + (CONFIG.API_URL.includes('?') ? '&' : '?') + 'action=list');
+    const data = await rep.json();
+    etat.epreuves = data.epreuves || [];
+  } catch (e) {
+    $('liste-epreuves').innerHTML = '<div class="err">Impossible de charger la liste des épreuves. Vérifiez votre connexion puis rechargez la page.</div>';
+    return;
+  }
+  const impose = new URLSearchParams(location.search).get('epreuve');
+  let liste = etat.epreuves;
+  if (impose) liste = liste.filter(x => x.key.toLowerCase() === impose.toLowerCase());
+  if (!liste.length) liste = etat.epreuves;
+  let html = '', groupe = null;
+  liste.forEach(x => {
+    if (x.groupe !== groupe) { groupe = x.groupe; html += '<div class="group-title">' + esc(groupe) + '</div>'; }
+    html += '<label class="exam-opt"><input type="radio" name="epreuve" value="' + esc(x.key) + '"' + (liste.length === 1 ? ' checked' : '') + '>' +
+            '<span><span class="t">' + esc(x.titre) + '</span><br><span class="m">' + x.nb + ' questions · ' + x.points + ' points · ' + x.duree + ' minutes</span></span></label>';
+  });
+  $('liste-epreuves').innerHTML = html;
+}
+
+function epreuveChoisie() { const r = document.querySelector('input[name=epreuve]:checked'); return r ? r.value : null; }
+
+function verifierAccueil() {
+  const email = $('email').value.trim(), nom = $('nom').value.trim(), prenoms = $('prenoms').value.trim();
+  if (!apiConfiguree()) return 'Le serveur n\'est pas configuré.';
+  if (!nom || !prenoms) return 'Renseignez votre nom et vos prénoms.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Renseignez une adresse e-mail valide.';
+  if (!epreuveChoisie()) return 'Choisissez une épreuve.';
+  if (!$('accepte').checked) return 'Cochez la case « J\'ai lu et j\'accepte ces règles ».';
+  if (CONFIG.exigerPleinEcran && !(document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
+    return 'Votre navigateur ne permet pas le mode plein écran (c\'est le cas de Safari sur iPhone).\n' +
+           'Utilisez un ordinateur, ou un téléphone Android avec Chrome.';
+  }
+  return null;
+}
+
+/* ------------------------------ Plein écran ------------------------------ */
+function estPleinEcran() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+function entrerPleinEcran() {
+  const el = document.documentElement;
+  const f = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!f) return Promise.reject(new Error('Plein écran indisponible'));
+  const p = f.call(el, { navigationUI: 'hide' });
+  return p && p.then ? p : Promise.resolve();
+}
+function sortirPleinEcran() {
+  try { if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock(); } catch (e) {}
+  if (!estPleinEcran()) return;
+  const f = document.exitFullscreen || document.webkitExitFullscreen;
+  try { const p = f && f.call(document); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+}
+
+/* ------------------------------ Démarrage ------------------------------ */
+async function demarrer() {
+  $('err-accueil').textContent = '';
+  const err = verifierAccueil();
+  if (err) { $('err-accueil').textContent = err; return; }
+  ecrireMemoire();
+  etat.cle = epreuveChoisie();
+  await lancerTentative();
+}
+
+async function lancerTentative() {
+  // 1) Plein écran (doit être appelé directement depuis le clic)
+  if (CONFIG.exigerPleinEcran) {
+    try { await entrerPleinEcran(); }
+    catch (e) { afficher('accueil'); $('err-accueil').textContent = 'Le mode plein écran a été refusé par le navigateur. Réessayez.'; return; }
+    try { if (navigator.keyboard && navigator.keyboard.lock) await navigator.keyboard.lock(); } catch (e) {}
+  }
+  // 2) La surveillance démarre tout de suite
+  etat.jeton = null; etat.termine = false; etat.envoiEnCours = false; etat.echecAvantJeton = null;
+  etat.surveillance = true;
+  document.body.classList.add('examen');
+  afficher('chargement');
+  // 3) Demande des questions au serveur
+  let data;
+  try {
+    data = await api({ action: 'start', exam: etat.cle, email: $('email').value.trim(), nom: $('nom').value.trim(), prenoms: $('prenoms').value.trim() });
+  } catch (e) { data = { ok: false, erreur: 'Connexion au serveur impossible. Vérifiez votre connexion Internet.' }; }
+  if (!data.ok) {
+    etat.surveillance = false; document.body.classList.remove('examen'); sortirPleinEcran();
+    afficher('accueil'); $('err-accueil').textContent = data.erreur || 'Erreur inconnue.'; return;
+  }
+  etat.jeton = data.jeton;
+  if (etat.echecAvantJeton) { signalerEchec(etat.echecAvantJeton); return; }   // sortie pendant le chargement
+  etat.questions = data.questions;
+  etat.reponses = new Array(data.questions.length).fill(null);
+  etat.fin = Date.now() + data.secondesRestantes * 1000;
+  rendreExamen(data);
+  afficher('examen');
+  demarrerMinuteur();
+}
+
+function rendreExamen(data) {
+  $('ex-titre').textContent = data.titre + (data.numeroTentative > 1 ? ' – tentative n°' + data.numeroTentative : '');
+  $('ex-enonce-bloc').classList.toggle('hidden', !data.enonce);
+  $('ex-enonce').textContent = data.enonce || '';
+  let html = '';
+  data.questions.forEach((q, i) => {
+    html += '<div class="q" id="q' + i + '"><div class="qh">Question ' + q.num + ' <span class="pts">(' + q.pts + ' pt' + (q.pts > 1 ? 's' : '') + ')</span><br>' + esc(q.q) + '</div>';
+    if (q.img) {
+      html += '<div class="diagrams">' + q.img.map((src, j) =>
+        '<figure><img src="' + CONFIG.dossierImages + esc(src) + '" alt="' + esc(q.o[j]) + '" draggable="false"><figcaption>' + esc(q.o[j]) + ' – toucher pour agrandir</figcaption></figure>').join('') + '</div>';
+    }
+    q.o.forEach((o, j) => {
+      html += '<label class="opt"><input type="radio" name="r' + i + '" value="' + j + '"><span>' + esc(o) + '</span></label>';
+    });
+    html += '</div>';
+  });
+  $('ex-questions').innerHTML = html;
+  majCompteur();
+}
+
+function majCompteur() {
+  const n = etat.reponses.filter(r => r !== null).length;
+  $('ex-compteur').textContent = n + ' / ' + etat.reponses.length + ' répondues';
+}
+
+/* ------------------------------ Minuteur ------------------------------ */
+function demarrerMinuteur() {
+  clearInterval(etat.minuteur);
+  const tick = () => {
+    const s = Math.max(0, Math.round((etat.fin - Date.now()) / 1000));
+    const t = $('ex-timer');
+    t.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    t.classList.toggle('w', s <= 300 && s > 60);
+    t.classList.toggle('c', s <= 60);
+    if (s <= 0) { clearInterval(etat.minuteur); envoyerCopie(true); }
+  };
+  tick();
+  etat.minuteur = setInterval(tick, 250);
+}
+
+/* ------------------------------ Surveillance ------------------------------ */
+function echec(motif) {
+  if (!etat.surveillance || etat.termine) return;
+  etat.surveillance = false;
+  if (!etat.jeton) { etat.echecAvantJeton = motif; afficherEchec(motif); return; }
+  signalerEchec(motif);
+}
+
+function signalerEchec(motif) {
+  etat.surveillance = false; etat.termine = true;
+  clearInterval(etat.minuteur);
+  const corps = JSON.stringify({ action: 'fail', jeton: etat.jeton, motif: motif });
+  let parti = false;
+  try { parti = navigator.sendBeacon && navigator.sendBeacon(CONFIG.API_URL, new Blob([corps], { type: 'text/plain' })); } catch (e) {}
+  if (!parti) { try { fetch(CONFIG.API_URL, { method: 'POST', body: corps, keepalive: true }).catch(() => {}); } catch (e) {} }
+  afficherEchec(motif);
+}
+
+function afficherEchec(motif) {
+  document.body.classList.remove('examen');
+  $('modal').classList.add('hidden'); $('zoom').classList.add('hidden');
+  sortirPleinEcran();
+  $('echec-motif').textContent = 'Motif : ' + motif + '.';
+  afficher('echec');
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') echec('vous avez changé d\'onglet, de fenêtre ou d\'application');
+});
+window.addEventListener('blur', () => {
+  if (!etat.surveillance) return;
+  if (CONFIG.toleranceFocusMs <= 0) { echec('la fenêtre de l\'épreuve a perdu le focus (autre fenêtre ou application)'); return; }
+  clearTimeout(etat.focusTimer);
+  etat.focusTimer = setTimeout(() => { if (!document.hasFocus()) echec('la fenêtre de l\'épreuve a perdu le focus (autre fenêtre ou application)'); }, CONFIG.toleranceFocusMs);
+});
+window.addEventListener('focus', () => clearTimeout(etat.focusTimer));
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
+  if (CONFIG.exigerPleinEcran && !estPleinEcran()) echec('vous avez quitté le mode plein écran');
+}));
+window.addEventListener('pagehide', () => { if (etat.surveillance && etat.jeton) signalerEchec('page fermée ou rechargée'); });
+window.addEventListener('beforeunload', e => { if (etat.surveillance) { e.preventDefault(); e.returnValue = ''; } });
+
+// Pendant l'épreuve : pas de copier-coller, de clic droit, d'impression ni d'outils de développement
+['copy', 'cut', 'paste', 'contextmenu', 'dragstart', 'selectstart'].forEach(ev =>
+  document.addEventListener(ev, e => { if (etat.surveillance) e.preventDefault(); }));
+document.addEventListener('keydown', e => {
+  if (!etat.surveillance) return;
+  const k = (e.key || '').toLowerCase();
+  if (k === 'f12' || k === 'printscreen' || ((e.ctrlKey || e.metaKey) && ['c', 'x', 'v', 'p', 's', 'u', 'a', 'f'].includes(k)) ||
+      ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(k))) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+
+/* ------------------------------ Réponses ------------------------------ */
+$('ex-questions').addEventListener('change', e => {
+  const m = /^r(\d+)$/.exec(e.target.name || '');
+  if (!m) return;
+  const i = Number(m[1]);
+  etat.reponses[i] = Number(e.target.value);
+  const bloc = $('q' + i);
+  bloc.classList.add('done');
+  bloc.querySelectorAll('.opt').forEach(l => l.classList.toggle('sel', l.querySelector('input').checked));
+  majCompteur();
+});
+$('ex-questions').addEventListener('click', e => {
+  if (e.target.tagName === 'IMG') { $('zoom').querySelector('img').src = e.target.src; $('zoom').classList.remove('hidden'); }
+});
+$('zoom').addEventListener('click', () => $('zoom').classList.add('hidden'));
+
+/* ------------------------------ Envoi ------------------------------ */
+$('btn-envoyer').addEventListener('click', () => {
+  const vides = etat.reponses.filter(r => r === null).length;
+  $('modal-texte').innerHTML = '<b>Envoyer votre copie ?</b><p>' +
+    (vides ? 'Attention : <b>' + vides + ' question' + (vides > 1 ? 's' : '') + ' sans réponse</b> (comptée' + (vides > 1 ? 's' : '') + ' fausse' + (vides > 1 ? 's' : '') + ').' : 'Vous avez répondu à toutes les questions.') +
+    '</p><p>Après l\'envoi, vous ne pourrez plus modifier vos réponses.</p>';
+  $('modal-oui').disabled = false; $('modal-non').classList.remove('hidden');
+  $('modal').classList.remove('hidden');
+});
+$('modal-non').addEventListener('click', () => $('modal').classList.add('hidden'));
+$('modal-oui').addEventListener('click', () => envoyerCopie(false));
+
+async function envoyerCopie(auto) {
+  if (etat.envoiEnCours || etat.termine || !etat.jeton) return;
+  etat.envoiEnCours = true;
+  clearInterval(etat.minuteur);
+  $('modal-texte').innerHTML = '<b>' + (auto ? 'Temps écoulé : envoi automatique de votre copie…' : 'Envoi de votre copie…') + '</b>';
+  $('modal-oui').disabled = true; $('modal-non').classList.add('hidden');
+  $('modal').classList.remove('hidden');
+  let data = null;
+  for (let essai = 1; essai <= 4 && !data; essai++) {
+    try { data = await api({ action: 'submit', jeton: etat.jeton, reponses: etat.reponses, auto: !!auto }); }
+    catch (e) {
+      $('modal-texte').innerHTML = '<b>Connexion difficile… nouvel essai (' + essai + '/4)</b><p>Restez sur cette page, en plein écran.</p>';
+      await new Promise(r => setTimeout(r, 2500 * essai));
+    }
+  }
+  if (!data) {
+    etat.envoiEnCours = false;
+    $('modal-texte').innerHTML = '<b style="color:var(--ko)">La copie n\'a pas pu être envoyée.</b><p>Vérifiez votre connexion Internet, puis cliquez sur « Envoyer ». Restez en plein écran.</p>';
+    $('modal-oui').disabled = false;
+    return;
+  }
+  if (!data.ok) {
+    if (data.statut === 'Échec') { signalerEchec('cette tentative avait déjà été interrompue'); return; }
+    etat.envoiEnCours = false;
+    $('modal-texte').innerHTML = '<b style="color:var(--ko)">' + esc(data.erreur || 'Erreur') + '</b>';
+    $('modal-oui').disabled = false;
+    return;
+  }
+  // Fin de la surveillance AVANT de quitter le plein écran
+  etat.surveillance = false; etat.termine = true;
+  document.body.classList.remove('examen');
+  $('modal').classList.add('hidden');
+  sortirPleinEcran();
+  afficherResultats(data);
+}
+
+function afficherResultats(d) {
+  const titre = (etat.epreuves.find(x => x.key === etat.cle) || {}).titre || '';
+  $('res-titre').textContent = titre;
+  $('res-sous').textContent = 'Résultats de ' + $('prenoms').value.trim() + ' ' + $('nom').value.trim();
+  const nbJustes = d.correction.filter(c => c.juste).length;
+  $('res-score').innerHTML = 'Score : <b>' + d.score + ' / ' + d.total + '</b> &nbsp;·&nbsp; Note : <b>' + String(d.sur20).replace('.', ',') + ' / 20</b><br>' +
+    nbJustes + ' bonne' + (nbJustes > 1 ? 's' : '') + ' réponse' + (nbJustes > 1 ? 's' : '') + ' sur ' + d.correction.length +
+    (d.horsDelai ? '<br><span style="color:var(--ko)">Copie reçue après la fin du temps (signalée à l\'enseignant).</span>' : '') +
+    '<br><span style="font-size:.9rem;color:var(--muted)">Corrigé par e-mail : ' + esc(d.mail) + '</span>';
+  $('res-liste').innerHTML = '<h2>Corrigé détaillé</h2>' + d.correction.map(c =>
+    '<div class="res ' + (c.juste ? 'ok' : 'ko') + '"><b>Question ' + c.num + ' (' + c.pts + ' pt' + (c.pts > 1 ? 's' : '') + ') – ' + esc(c.q) + '</b><br>' +
+    (c.juste ? '<span class="good">✔ ' + esc(c.bonne) + '</span>'
+             : '<span class="you">✘ Votre réponse : ' + esc(c.votre || '(sans réponse)') + '</span><br><span class="good">✔ Bonne réponse : ' + esc(c.bonne) + '</span>') +
+    '<div style="margin-top:6px"><b>Corrigé :</b> ' + esc(c.explication) + '</div>' +
+    (c.imgBonne ? '<img src="' + CONFIG.dossierImages + esc(c.imgBonne) + '" alt="Diagramme correct">' : '') +
+    (c.erreurs && !c.juste ? '<ul>' + c.erreurs.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+    '</div>').join('');
+  afficher('resultats');
+}
+
+/* ------------------------------ Boutons ------------------------------ */
+$('btn-demarrer').addEventListener('click', demarrer);
+$('btn-recommencer').addEventListener('click', () => lancerTentative());
+$('btn-refaire').addEventListener('click', () => lancerTentative());
+$('btn-accueil1').addEventListener('click', () => afficher('accueil'));
+$('btn-accueil2').addEventListener('click', () => afficher('accueil'));
+
+lireMemoire();
+chargerEpreuves();
+</script>
+</body>
+</html>
